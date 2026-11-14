@@ -1,0 +1,4 @@
+# Helper image used by the update/backup scripts (sqlite3 online backup of Vaultwarden's database).
+# Build: docker build -f Dockerfile.sqlite-helper -t hermes-sqlite:1 .
+FROM alpine:latest
+RUN apk add --no-cache sqlite

@@ -1,0 +1,27 @@
+name: ${PW_PROJECT}
+networks:
+  lan:
+    external: true
+    name: ${PW_NETWORK}
+volumes:
+  data:
+    external: true
+    name: ${PW_VOLUME}
+services:
+  vaultwarden:
+    container_name: ${PW_CONTAINER}
+    image: vaultwarden/server:1.37.5
+    env_file: pass_web.env
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    tty: true
+    stdin_open: true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "10"
+    networks:
+      lan:
+        mac_address: "${PW_MAC}"

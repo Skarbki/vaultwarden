@@ -1,0 +1,17 @@
+# secrets and runtime state - never commit
+pass_web.env
+*.env
+!.env.example
+*.pem
+*.der
+*.key
+id_ed25519*
+known_hosts
+*.age
+*.sqlite3*
+backups/
+logs/
+*.log
+state.json
+pending.json
+run.lock
