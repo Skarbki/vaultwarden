@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8">
+<title>Awaryjne odzyskanie haseł (Vaultwarden) – Rodzina Skarbków</title>
+<style>
+@page { size: A4; margin: 14mm 15mm; }
+body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.35; color: #000; }
+h1 { font-size: 17pt; margin: 0 0 2mm; border-bottom: 2px solid #000; padding-bottom: 1mm; }
+h2 { font-size: 12pt; margin: 4mm 0 1.5mm; background: #e8e8e8; padding: 1mm 2mm; }
+.sub { font-size: 9.5pt; margin-bottom: 2mm; }
+ol { margin: 1mm 0 1mm 5mm; padding-left: 4mm; } li { margin-bottom: 1.6mm; }
+code, pre { font-family: Menlo, Consolas, monospace; font-size: 9.3pt; }
+pre { border: 1px solid #000; padding: 1.5mm 2mm; margin: 1mm 0; white-space: pre-wrap; background: #f6f6f6; }
+table { border-collapse: collapse; width: 100%; } td { border: 1px solid #000; padding: 1.2mm 2mm; vertical-align: top; }
+td.k { width: 36%; font-weight: bold; background: #f0f0f0; }
+.warn { border: 2px solid #000; padding: 1.5mm 2mm; margin: 2mm 0; font-weight: bold; }
+.blank { display: inline-block; min-width: 70mm; border-bottom: 1px solid #000; }
+.pb { page-break-before: always; }
+</style></head><body>
+
+<h1>Odzyskanie haseł rodziny po awarii serwera</h1>
+<div class="sub">Dokument dla: <b>__HOLDER__</b> &nbsp;|&nbsp; Wersja: <b>2026-11-15</b> (Vaultwarden 1.37.5) &nbsp;|&nbsp; Sprawdzone w praktyce: odszyfrowanie na Macu i start usługi z kopii.</div>
+
+<div class="warn">Ta kartka NIE zawiera klucza do odszyfrowania. Klucz (<code>AGE-SECRET-KEY-1…</code>) jest osobno: w Bitwardenie na telefonie i na osobnej kartce przechowywanej w innym miejscu. Kartka z kluczem i ta kartka razem dają dostęp do wszystkich haseł rodziny – przechowuj je osobno.</div>
+
+<h2>1. Kiedy tego używać</h2>
+<p>Gdy nie działa nasz serwer (QNAP) lub strona <code>pwd.skarbnica.site</code> i nie da się go szybko naprawić (zalanie, pożar, kradzież, uszkodzenie dysków). Codziennie o 3:00 serwer wysyła kopię zapasową haseł na GitHub, zaszyfrowaną. Dzięki temu hasła można odtworzyć na dowolnym komputerze.</p>
+
+<h2>2. Co jest potrzebne</h2>
+<table>
+<tr><td class="k">Klucz prywatny age</td><td>Tekst zaczynający się od <code>AGE-SECRET-KEY-1</code>. Gdzie: __KEYPLACE__</td></tr>
+<tr><td class="k">Konto GitHub</td><td>Organizacja <b>Skarbki</b>, repozytorium <b>backups</b> (prywatne). Login: <span class="blank"></span><br>Hasło i drugi składnik: __GHNOTE__</td></tr>
+<tr><td class="k">Komputer</td><td>Mac, Windows lub Linux z internetem. Do uruchomienia usługi: Docker (docker.com → Docker Desktop).</td></tr>
+<tr><td class="k">Pomoc</td><td>Darek: <span class="blank"></span> &nbsp; Druga osoba: <span class="blank"></span></td></tr>
+</table>
+
+<h2>3. Pobranie i odszyfrowanie kopii</h2>
+<ol>
+<li>Zaloguj się na <code>github.com</code> → otwórz <code>github.com/Skarbki/backups/releases</code>.</li>
+<li>Wybierz <b>najnowsze wydanie</b> (nazwa <code>vaultwarden-RRRRMMDD-GGMM</code>) i pobierz plik <code>….tar.age</code> (około 2 MB). Plik <code>.sha256</code> jest opcjonalny.</li>
+<li>Pobierz program <b>age</b>: <code>github.com/FiloSottile/age/releases</code> (Mac Apple: <code>darwin-arm64</code>, Mac Intel: <code>darwin-amd64</code>, Windows: <code>windows-amd64</code>). Rozpakuj. Na Macu: <code>brew install age</code>.</li>
+<li>Zapisz klucz prywatny do pliku tekstowego <code>klucz.txt</code> (cały tekst, także linie zaczynające się od <code>#</code>).</li>
+<li>W Terminalu (Windows: PowerShell) w katalogu z plikami:
+<pre>age -d -i klucz.txt vaultwarden-RRRRMMDD-GGMM.tar.age > vw.tar
+mkdir vw
+tar -xf vw.tar -C vw</pre>
+Windows: zamiast <code>age</code> użyj <code>.\age.exe</code>; polecenie <code>tar</code> jest wbudowane w Windows 10/11.</li>
+<li>Sprawdź: w katalogu <code>vw</code> są <code>data</code>, <code>config</code>, <code>MANIFEST.txt</code>. Jeśli pojawi się błąd <i>no identity matched</i>, klucz jest nieprawidłowy lub to inny klucz niż użyty do szyfrowania.</li>
+</ol>
+
+<div class="pb"></div>
+<h2>4. Uruchomienie usługi haseł na zwykłym komputerze</h2>
+<p>Zainstaluj i uruchom <b>Docker Desktop</b>. W Terminalu, w katalogu, w którym jest folder <code>vw</code>:</p>
+<pre>docker volume create vw_data
+docker run --rm -v vw_data:/data -v "$PWD/vw/data":/in:ro alpine sh -c "cp -a /in/. /data/"
+docker run -d --name vw -p 8080:80 -v vw_data:/data \
+  -e DOMAIN=http://localhost:8080 -e SIGNUPS_ALLOWED=false \
+  vaultwarden/server:1.37.5</pre>
+<ol>
+<li>Poczekaj ok. 20 sekund i otwórz w przeglądarce <code>http://localhost:8080</code>.</li>
+<li>Zaloguj się <b>swoim adresem e-mail i hasłem głównym</b> (takim samym jak zawsze). Jeśli widzisz swoje hasła – odzyskane.</li>
+<li><b>Od razu wyeksportuj dane</b>: Narzędzia → Eksportuj sejf → format <code>.json (zaszyfrowany)</code> z hasłem. Zapisz plik w bezpiecznym miejscu.</li>
+</ol>
+<p>Windows (PowerShell): w drugim poleceniu zamiast <code>"$PWD/vw/data"</code> wpisz <code>"${PWD}\vw\data"</code>, a znak <code>\</code> na końcu wierszy zastąp znakiem <code>`</code> albo wpisz polecenie w jednej linii.</p>
+<p>Logowanie z aplikacji telefonu: <i>nie zadziała</i> z adresem <code>localhost</code>. Do odczytu wystarczy przeglądarka na tym komputerze. Pełną usługę pod nowym adresem (z HTTPS) postawi Darek lub osoba techniczna na podstawie plików w <code>vw/config</code>.</p>
+
+<h2>5. Gdy coś nie działa</h2>
+<table>
+<tr><td class="k">„no identity matched"</td><td>Zły klucz lub niepełny tekst klucza (brakuje linii z <code>AGE-SECRET-KEY-1…</code>).</td></tr>
+<tr><td class="k">Nie mogę zalogować się do GitHuba</td><td>Użyj konta z kartki z loginem. Gdy GitHub poprosi o drugi składnik, użyj kodów zapasowych: __GHRECOVERY__</td></tr>
+<tr><td class="k">Zalogowanie się nie udaje</td><td>Hasło główne nie jest zapisane w kopii. To hasło, którym zawsze wchodziłeś do Bitwardena. Bez niego dane są nieodczytalne (tak ma być).</td></tr>
+<tr><td class="k">Port 8080 jest zajęty</td><td>W trzecim poleceniu zmień <code>8080</code> w obu miejscach na inną liczbę, np. <code>8090</code>.</td></tr>
+<tr><td class="k">Nie wiem, co dalej</td><td>Zadzwoń do osoby z punktu 2. Nie podawaj nikomu klucza przez telefon ani w wiadomości.</td></tr>
+</table>
+<p class="sub" style="margin-top:3mm">Co zawiera kopia: baza haseł (zaszyfrowana hasłami głównymi), załączniki, klucz serwera, konfiguracja. Nie zawiera zdjęć ani plików z Nextcloud/Immich.</p>
+</body></html>
