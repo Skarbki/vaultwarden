@@ -86,3 +86,8 @@ age -d -i key.txt vaultwarden-<tag>.tar.age > vw.tar
 mkdir vw && tar -C vw -xf vw.tar                      # data/, config/, MANIFEST.txt
 ```
 Then follow "Restore from a backup directory" above (`data/` -> data volume, `config/` -> compose dir).
+
+### Trying a restore without touching production
+- `pass_restore_demo.sh start|stop` - fresh export -> new volume -> throw-away container (own MAC, self-signed HTTPS, no SMTP). Prints the URL.
+- `pass_restore_from_dir.sh start <dir>|stop` - same, but from a `data/` directory you supply (e.g. a decrypted off-site backup). `stop` also deletes `<dir>`.
+Both leave production (`pass_web`, volume `pass_web2`) untouched. Verified end to end on 2026-11-15 (backup downloaded from GitHub, decrypted on a Mac, restored, login OK).
