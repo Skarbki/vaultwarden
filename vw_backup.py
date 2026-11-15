@@ -46,17 +46,19 @@ TOKEN = os.environ.get(CONF["GITHUB_TOKEN_VAR"]) or load_env(CONF["ENV_FILE"]).g
 API = "https://api.github.com"
 REPO = CONF["GITHUB_REPO"]
 PREFIX = CONF["RELEASE_PREFIX"]
+EXPORT_FILE = CONF.get("QNAP_EXPORT_FILE", "_vw_export.tar")
+UPLOAD_TIMEOUT = int(CONF.get("UPLOAD_TIMEOUT_S", "1800"))
 SSH = ["ssh", "-i", CONF["QNAP_SSH_KEY"], "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
        "-o", f"UserKnownHostsFile={CONF['QNAP_KNOWN_HOSTS']}", CONF["QNAP_SSH_TARGET"]]
 
 
-def gh(method, url, data=None, headers=None, raw=False):
+def gh(method, url, data=None, headers=None, raw=False, timeout=300):
     h = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json", "User-Agent": "vw-backup"}
     h.update(headers or {})
     body = data if raw else (json.dumps(data).encode() if data is not None else None)
     req = urllib.request.Request(url, data=body, method=method, headers=h)
     try:
-        with urllib.request.urlopen(req, timeout=300) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             txt = r.read()
             return json.loads(txt) if txt else {}
     except urllib.error.HTTPError as e:
@@ -79,7 +81,7 @@ def remote_clean():
 
 def stream_encrypt(dest):
     """ssh cat tar | age -R recipients > dest ; returns (sha256, size). Plaintext only exists in the pipe."""
-    ssh = subprocess.Popen(SSH + [f"cat {CONF['QNAP_SCRIPT_DIR']}/_vw_export.tar"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    ssh = subprocess.Popen(SSH + [f"cat {CONF['QNAP_SCRIPT_DIR']}/{EXPORT_FILE}"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     age = subprocess.Popen([CONF["AGE_BIN"], "-R", CONF["AGE_RECIPIENTS"]], stdin=ssh.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     ssh.stdout.close()
     h = hashlib.sha256()
@@ -172,10 +174,10 @@ def main():
     try:
         rel = gh("POST", f"{API}/repos/{REPO}/releases", {"tag_name": tag, "name": tag, "body": f"{manifest}\nsha256={sha}\nencrypted=age", "prerelease": False})
         name = os.path.basename(enc)
-        with open(enc, "rb") as f:
-            data = f.read()
         up = rel["upload_url"].split("{")[0]
-        a = gh("POST", f"{up}?name={name}", data, {"Content-Type": "application/octet-stream"}, raw=True)
+        with open(enc, "rb") as f:
+            a = gh("POST", f"{up}?name={name}", f, {"Content-Type": "application/octet-stream", "Content-Length": str(size)},
+                   raw=True, timeout=UPLOAD_TIMEOUT)
         gh("POST", f"{up}?name={name}.sha256", f"{sha}  {name}\n".encode(), {"Content-Type": "text/plain"}, raw=True)
         if a.get("size") != size or a.get("state") != "uploaded":
             raise RuntimeError(f"upload verification failed: {a.get('size')} != {size}, state={a.get('state')}")
