@@ -60,3 +60,29 @@ Creates `pass_web_test` with another MAC and a copied volume, runs update, "alre
 3. `up -d` and check `/alive` and `/api/version`.
 
 Off-site encrypted backups are a separate step (see the `backups` repository, planned).
+
+## Off-site encrypted backup
+
+Run from the automation host (not from the QNAP). The QNAP never holds the encryption key or a GitHub token.
+
+| File | Purpose |
+|---|---|
+| `pass_dump.sh` | Runs on the QNAP: consistent export (SQLite `.backup` of a read-only mounted volume, `rsa_key.pem`, attachments, sends, compose, conf, `pass_web.env`), integrity check, manifest. Leaves `_vw_export.tar` (mode 600). |
+| `vw_backup.py` | Runs on the host: pulls the export over SSH straight into `age` (no plaintext on its disk), uploads `*.tar.age` + `.sha256` as a Release in the private backups repo, verifies the upload, applies retention, always deletes the plaintext export on the QNAP. |
+| `vw_backup.conf` | Settings (paths, repo, recipients file, retention 7 daily / 4 weekly / 12 monthly). |
+
+```sh
+python3 vw_backup.py           # back up now
+python3 vw_backup.py --list    # list backups
+python3 vw_backup.py --prune   # only apply retention
+```
+
+Encryption: [age](https://github.com/FiloSottile/age), recipients from `AGE_RECIPIENTS` (one public key per line; add a line to add a recipient - it affects NEW backups only).
+
+### Restore (needs the age private key)
+```sh
+gh release download <tag> -R Skarbki/backups          # or download in the browser
+age -d -i key.txt vaultwarden-<tag>.tar.age > vw.tar
+mkdir vw && tar -C vw -xf vw.tar                      # data/, config/, MANIFEST.txt
+```
+Then follow "Restore from a backup directory" above (`data/` -> data volume, `config/` -> compose dir).
